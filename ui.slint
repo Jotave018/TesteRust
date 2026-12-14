@@ -1,0 +1,650 @@
+import { VerticalBox, HorizontalBox, ScrollView, Switch, LineEdit } from "std-widgets.slint";
+
+export struct DisciplinaData {
+    codigo: string,
+    nome: string,
+    carga-horaria: string,
+    sala: string,
+    professor: string,
+    presenca-pct: int,
+    faltas: string,
+    n1: string,
+    n2: string,
+    media: string,
+    situacao: string,
+    alerta: bool,
+}
+
+export struct AtividadeData {
+    disciplina: string,
+    titulo: string,
+    peso: string,
+    descricao: string,
+    prazo: string,
+    status: string, // "pendente", "entregue", "atrasada"
+    nota: string,
+}
+
+global Theme {
+    in-out property <bool> dark-mode: true;
+
+    out property <color> bg: dark-mode ? #101418 : #f8f9ff;
+    out property <color> surface: dark-mode ? #151a20 : #ffffff;
+    out property <color> surface-high: dark-mode ? #1e252d : #eff4ff;
+    out property <color> border: dark-mode ? #2a333d : #dbe4f0;
+    out property <color> primary: dark-mode ? #27ae60 : #1e824c;
+    out property <color> primary-soft: dark-mode ? #153524 : #e6f4ec;
+    out property <color> text: dark-mode ? #f1f5f9 : #0f172a;
+    out property <color> text-muted: dark-mode ? #94a3b8 : #64748b;
+    out property <color> warning: #f59e0b;
+    out property <color> danger: #ef4444;
+}
+
+component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+component Badge inherits Rectangle {
+    in property <string> label;
+    in property <color> bg-color: Theme.primary-soft;
+    in property <color> fg-color: Theme.primary;
+    background: bg-color;
+    border-radius: 6px;
+    height: 24px;
+    padding-left: 8px;
+    padding-right: 8px;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.fg-color;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component TabBar inherits Rectangle {
+    in-out property <int> active-tab: 0;
+    in property <int> atividades-badge: 2;
+    height: 64px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 2px;
+
+        for item[idx] in [
+            { label: "Início", icon: "⊞" },
+            { label: "Disciplinas", icon: "📖" },
+            { label: "Atividades", icon: "📝" },
+            { label: "Horário", icon: "📅" },
+            { label: "Ajustes", icon: "⚙" },
+        ]: TouchArea {
+            horizontal-stretch: 1;
+            clicked => { root.active-tab = idx; }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+
+                Rectangle {
+                    height: 24px;
+                    Text {
+                        text: item.icon;
+                        font-size: 16px;
+                        color: root.active-tab == idx ? Theme.primary : Theme.text-muted;
+                        horizontal-alignment: center;
+                    }
+                    if idx == 2 && root.atividades-badge > 0: Rectangle {
+                        x: parent.width / 2 + 6px;
+                        y: 0px;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 8px;
+                        background: Theme.danger;
+                        Text {
+                            text: root.atividades-badge;
+                            color: #ffffff;
+                            font-size: 10px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text {
+                    text: item.label;
+                    font-size: 11px;
+                    font-weight: root.active-tab == idx ? 700 : 500;
+                    color: root.active-tab == idx ? Theme.primary : Theme.text-muted;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Portal Acadêmico IFPE";
+    width: 390px;
+    height: 844px;
+    background: Theme.bg;
+    default-font-family: "Inter";
+
+    in-out property <int> active-tab: 0;
+    in-out property <bool> horario-anual: false;
+    in-out property <bool> dark-mode <=> Theme.dark-mode;
+
+    in property <string> aluno-nome: "Joao Victor";
+    in property <string> aluno-matricula: "20252CGOL0150";
+    in property <string> periodo: "2027.1";
+    in property <[DisciplinaData]> disciplinas;
+    in property <[AtividadeData]> atividades;
+
+    callback confirmar-presenca-gps();
+    callback abrir-documento(string);
+
+    VerticalLayout {
+        // Header
+        Rectangle {
+            height: 60px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: "PORTAL DISCENTE";
+                        color: Theme.primary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 0.8px;
+                    }
+                    Text {
+                        text: root.active-tab == 0 ? "Início"
+                            : root.active-tab == 1 ? "Disciplinas"
+                            : root.active-tab == 2 ? "Atividades"
+                            : root.active-tab == 3 ? "Horário"
+                            : "Configurações";
+                        color: Theme.text;
+                        font-size: 18px;
+                        font-weight: 700;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: Theme.primary-soft;
+                        Text {
+                            text: "JV";
+                            color: Theme.primary;
+                            font-weight: 700;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Conteúdo Principal
+        ScrollView {
+            vertical-stretch: 1;
+
+            // TAB 0: INÍCIO
+            if root.active-tab == 0: VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Rectangle {
+                                width: 52px;
+                                height: 52px;
+                                border-radius: 26px;
+                                background: Theme.primary-soft;
+                                Text {
+                                    text: "JV";
+                                    color: Theme.primary;
+                                    font-size: 18px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: "Olá, " + root.aluno-nome + "!";
+                                    color: Theme.text;
+                                    font-size: 18px;
+                                    font-weight: 700;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Badge { label: "ATIVO"; }
+                                    Text {
+                                        text: "CG • Campus Olinda";
+                                        color: Theme.primary;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: "Matrícula: " + root.aluno-matricula;
+                                    color: Theme.text-muted;
+                                    font-size: 12px;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Badge { label: "Período Letivo: " + root.periodo; }
+                            Badge {
+                                label: "3º Período (CGOL.3V)";
+                                bg-color: #3a2e12;
+                                fg-color: #fbbf24;
+                            }
+                        }
+                    }
+                }
+
+                // Projeto Fixado
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        Text {
+                            text: "PROJETO FIXADO";
+                            color: Theme.primary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Animação II (CG.17)";
+                            color: Theme.text;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Rectangle {
+                            background: Theme.surface-high;
+                            border-radius: 8px;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: "Projeto de Curta-Metragem";
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                    Badge { label: "75% Concluído"; }
+                                }
+                                Rectangle {
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Theme.border;
+                                    Rectangle {
+                                        x: 0;
+                                        width: parent.width * 0.75;
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: Theme.primary;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: "Prof. Rafael Suarez Ziegelmaier";
+                                        color: Theme.text-muted;
+                                        font-size: 11px;
+                                    }
+                                    Text {
+                                        text: "Sprint 3/4";
+                                        color: Theme.primary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Agenda Presencial
+                Card {
+                    border-color: Theme.primary;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Animação II (CG.17)";
+                                color: Theme.text;
+                                font-size: 16px;
+                                font-weight: 700;
+                            }
+                            Badge { label: "Em andamento agora"; }
+                        }
+                        Text {
+                            text: "16:30 - 18:00 • LAB A01 (Bloco A, Térreo)";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                        }
+                        TouchArea {
+                            height: 40px;
+                            clicked => { root.confirmar-presenca-gps(); }
+                            Rectangle {
+                                background: Theme.primary;
+                                border-radius: 8px;
+                                Text {
+                                    text: "Confirmar Presença via GPS";
+                                    color: #ffffff;
+                                    font-weight: 700;
+                                    font-size: 13px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 1: DISCIPLINAS
+            if root.active-tab == 1: VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Frequência Geral: 91%";
+                                color: Theme.text;
+                                font-size: 16px;
+                                font-weight: 700;
+                            }
+                            Badge { label: "SEGURA"; }
+                        }
+                        Text {
+                            text: "Carga Horária: 435h / 495h (87.9%)";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                        }
+                    }
+                }
+
+                for disc in root.disciplinas: Card {
+                    border-color: disc.alerta ? Theme.danger : Theme.border;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: disc.codigo + " • " + disc.carga-horaria + " • " + disc.sala;
+                                color: disc.alerta ? Theme.danger : Theme.primary;
+                                font-size: 11px;
+                                font-weight: 700;
+                            }
+                            Badge {
+                                label: disc.presenca-pct + "% Presença";
+                                bg-color: disc.alerta ? #3f161a : Theme.primary-soft;
+                                fg-color: disc.alerta ? Theme.danger : Theme.primary;
+                            }
+                        }
+                        Text {
+                            text: disc.nome;
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: disc.professor + " • " + disc.faltas;
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text { text: "N1: " + disc.n1; color: Theme.text; font-size: 12px; font-weight: 600; }
+                            Text { text: "N2: " + disc.n2; color: Theme.text; font-size: 12px; font-weight: 600; }
+                            Text { text: "Média: " + disc.media; color: Theme.primary; font-size: 12px; font-weight: 700; }
+                            Text { text: disc.situacao; color: Theme.text-muted; font-size: 12px; }
+                        }
+                    }
+                }
+            }
+
+            // TAB 2: ATIVIDADES
+            if root.active-tab == 2: VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                for ativ in root.atividades: Card {
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Badge { label: ativ.disciplina; }
+                            Badge {
+                                label: ativ.prazo;
+                                bg-color: ativ.status == "atrasada" ? #3f161a : Theme.surface-high;
+                                fg-color: ativ.status == "atrasada" ? Theme.danger : Theme.text;
+                            }
+                        }
+                        Text {
+                            text: ativ.titulo;
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: ativ.descricao;
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        if ativ.nota != "": Text {
+                            text: "Nota atribuída: " + ativ.nota;
+                            color: Theme.primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+                }
+            }
+
+            // TAB 3: HORÁRIO (Semanal / Anual)
+            if root.active-tab == 3: VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    TouchArea {
+                        horizontal-stretch: 1;
+                        height: 38px;
+                        clicked => { root.horario-anual = false; }
+                        Rectangle {
+                            background: !root.horario-anual ? Theme.primary : Theme.surface;
+                            border-radius: 8px;
+                            Text {
+                                text: "Grade Semanal";
+                                color: !root.horario-anual ? #ffffff : Theme.text-muted;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    TouchArea {
+                        horizontal-stretch: 1;
+                        height: 38px;
+                        clicked => { root.horario-anual = true; }
+                        Rectangle {
+                            background: root.horario-anual ? Theme.primary : Theme.surface;
+                            border-radius: 8px;
+                            Text {
+                                text: "Calendário Anual";
+                                color: root.horario-anual ? #ffffff : Theme.text-muted;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                if !root.horario-anual: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Badge { label: "14:00 - 17:14 • Prática Lab"; }
+                        Text {
+                            text: "CG.18 • Áudio e Vídeo";
+                            color: Theme.text;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Profas. Swanne Souza e Renata Amorim";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                        }
+                        Text {
+                            text: "Local: LAB A01 (Bloco A • Térreo)";
+                            color: Theme.primary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+
+                if root.horario-anual: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Badge { label: "ANO LETIVO HOMOLOGADO • Res. nº 42/CONSUP"; }
+                        Text {
+                            text: "Calendário Acadêmico 2027.1";
+                            color: Theme.text;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Início: 15/Fev • Fim das Aulas: 02/Jul • Exames: 05-09/Jul";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                        }
+                    }
+                }
+            }
+
+            // TAB 4: CONFIGURAÇÕES
+            if root.active-tab == 4: VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+
+                Text {
+                    text: "APARÊNCIA & PREFERÊNCIAS";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+
+                Card {
+                    HorizontalLayout {
+                        padding: 16px;
+                        alignment: space-between;
+                        VerticalLayout {
+                            Text { text: "Modo Escuro"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                            Text { text: "Tema escuro institucional ativado"; color: Theme.text-muted; font-size: 11px; }
+                        }
+                        Switch {
+                            checked <=> root.dark-mode;
+                        }
+                    }
+                }
+
+                Text {
+                    text: "DOCUMENTOS & COMPROVANTES";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+
+                for doc in [
+                    "Atestado de Matrícula (PDF)",
+                    "Histórico Escolar Analítico",
+                    "Carteira de Estudante Digital (DNE)"
+                ]: Card {
+                    TouchArea {
+                        height: 54px;
+                        clicked => { root.abrir-documento(doc); }
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            alignment: space-between;
+                            Text {
+                                text: doc;
+                                color: Theme.text;
+                                font-size: 14px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "Abrir →";
+                                color: Theme.primary;
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Navigation
+        TabBar {
+            active-tab <=> root.active-tab;
+        }
+    }
+}
